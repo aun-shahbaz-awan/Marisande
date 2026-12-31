@@ -46,5 +46,5 @@ export const VENUES = {
 } as const; export type VenueId = keyof typeof VENUES;
 /** what else is on the plan but cannot be visited here */
 export const CLOSED: { deck: number; x0: number; x1: number; name: string }[] = [
-  { deck: 3, x0: -98, x1: 90, name: 'Crew and stores' }, { deck: 4, x0: 9, x1: 23, name: 'Shops' }, { deck: 4, x0: -66, x1: -14, name: 'Galley' }, { deck: 5, x0: 9, x1: 23, name: 'Library' }, { deck: 5, x0: -66, x1: -14, name: 'Gallery bar' }, { deck: 6, x0: 57, x1: 71, name: 'Officers' }, { deck: 7, x0: 57, x1: 70, name: 'Card room' }, { deck: 8, x0: 57, x1: 69, name: 'Bridge' }, { deck: 9, x0: 57, x1: 67, name: 'Observation bar' }, { deck: 10, x0: -66, x1: -38, name: 'Lido café' }, { deck: 10, x0: 20, x1: 31, name: 'Lift lobby' }, { deck: 11, x0: 30, x1: 58, name: 'Lookout lounge' },
+  { deck: 3, x0: -98, x1: 90, name: 'Crew and stores' }, { deck: 4, x0: 9, x1: 23, name: 'Shops' }, { deck: 4, x0: -66, x1: -14, name: 'Galley' }, { deck: 5, x0: 9, x1: 23, name: 'Library' }, { deck: 5, x0: -66, x1: -14, name: 'Gallery bar' }, { deck: 6, x0: 57, x1: 71, name: 'Officers' }, { deck: 7, x0: 57, x1: 70, name: 'Card room' }, { deck: 8, x0: 57, x1: 69, name: 'Bridge' }, { deck: 9, x0: 57, x1: 67, name: 'Observation bar' }, { deck: 10, x0: -66, x1: -38, name: 'Lido café' }, { deck: 11, x0: 30, x1: 58, name: 'Lookout lounge' },
 ];

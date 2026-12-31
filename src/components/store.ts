@@ -2,14 +2,17 @@
 import { create } from 'zustand';
 import { DEFAULT_PRICES, EMPTY, cleanPlan, clashes, packPlan, quote, type Plan, type Prices } from '@/lib/plan';
 import type { Status } from '@/lib/types';
-import type { CabinType, Side } from '@/lib/ship';
+import type { CabinType, Side, VenueId } from '@/lib/ship';
 import type { World, Lamps } from '@/engine/world';
+import type { Guided, Where } from '@/engine/walk';
+import type { LiftStop, SpaceId } from '@/lib/ways';
 
 export interface Filter { types: CabinType[]; side: Side | null; max: number | null; quiet: number; deck: number | null }
 export const NOFILTER: Filter = { types: [], side: null, max: null, quiet: 1, deck: null };
-interface Tip { x: number; y: number; cabin?: string; deck?: number; route?: string }
+interface Tip { x: number; y: number; cabin?: string; venue?: VenueId; closed?: string; deck?: number; route?: string; name?: string; note?: string; door?: string; touch?: boolean }
 interface S {
   plan: Plan; prices: Prices; source: string; status: Record<string, Status>; loadedFor: string | null; hold: { cabin: string; until: string } | null; filter: Filter; pick: string | null; compare: string | null; hour: number; lamps: Lamps; doorOpen: boolean; stop: string | null; ready: boolean; progress: number; step: string; busy: string | null; noGL: boolean; film: boolean; sound: boolean; toast: { text: string; bad?: boolean } | null; tip: Tip | null; sheet: 0 | 1 | 2; ref: string | null; day: number; planDay: number; mounted: boolean; priceOpen: boolean; stats: { fps: number; scale: number; tier: number } | null;
+  where: Where | null; guide: Guided | null; lift: { here: LiftStop; stops: LiftStop[]; at: number; to: number | null } | null; walked: boolean; goTo: SpaceId | null;
   set(p: Partial<S>): void; edit(p: Partial<Plan>): void; note(text: string, bad?: boolean): void;
   loadPrices(): Promise<void>; loadStatus(force?: boolean): Promise<void>; takeHold(cabin: string): Promise<boolean>; dropHold(): Promise<void>; toggle(d: number, id: string, t: number): void; share(): Promise<string | null>;
 }
@@ -20,7 +23,7 @@ async function call<T>(url: string, o?: RequestInit): Promise<T> { const r = awa
 export { call };
 let timer: ReturnType<typeof setTimeout> | undefined;
 export const useApp = create<S>((set, get) => ({
-  plan: EMPTY, prices: DEFAULT_PRICES, source: '', status: {}, loadedFor: null, hold: null, filter: NOFILTER, pick: null, compare: null, hour: 18.36, lamps: 'bright', doorOpen: false, stop: null, ready: false, progress: 0, step: 'Raising the sky', busy: null, noGL: false, film: false, sound: false, toast: null, tip: null, sheet: 1, ref: null, day: 0, planDay: 0, mounted: false, priceOpen: false, stats: null,
+  plan: EMPTY, prices: DEFAULT_PRICES, source: '', status: {}, loadedFor: null, hold: null, filter: NOFILTER, pick: null, compare: null, hour: 18.36, lamps: 'bright', doorOpen: false, stop: null, ready: false, progress: 0, step: 'Raising the sky', busy: null, noGL: false, film: false, sound: false, toast: null, tip: null, sheet: 1, ref: null, day: 0, planDay: 0, mounted: false, priceOpen: false, stats: null, where: null, guide: null, lift: null, walked: false, goTo: null,
   set: p => set(p),
   edit: p => { const before = get().plan; const plan = cleanPlan({ ...before, ...p }); if (p.v && p.v !== before.v) { plan.items = []; plan.s = p.s ?? get().prices.sailings.find(s => s.voyage === p.v && s.open)?.id ?? null; } set({ plan }); remember(plan); if (plan.s !== before.s) void get().loadStatus(true); },
   note: (text, bad) => { clearTimeout(timer); set({ toast: { text, bad } }); timer = setTimeout(() => set({ toast: null }), 5200); },

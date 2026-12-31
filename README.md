@@ -19,7 +19,7 @@ For real speed, run the finished build: `pnpm build && pnpm start`.
 | `pnpm dev` | development server |
 | `pnpm build`, `pnpm start` | finished site |
 | `pnpm typecheck` | TypeScript check |
-| `pnpm test` | prices, clashes, shared links, sun, cabins, and two people going for one cabin |
+| `pnpm test` | prices, clashes, shared links, sun, cabins, the way from every cabin to every open place, and two people going for one cabin |
 | `pnpm test:site` | opens every page in a browser at laptop and phone size and fails on any console problem (the site must be running) |
 
 ## Addresses
@@ -31,7 +31,8 @@ For real speed, run the finished build: `pnpm build && pnpm start`.
 | `/ship`, `/ship/8` | all decks open, one deck |
 | `/cabins/8025` | inside that cabin |
 | `/compare?a=8025&b=9001` | two cabins side by side |
-| `/on-board`, `/on-board/theatre` | places to walk |
+| `/on-board`, `/on-board/theatre` | public rooms |
+| `/walk/deck-7`, `/walk/lido-hall`, `/walk/long-gallery` | corridors, stair halls and galleries between them |
 | `/days` | timeline |
 | `/book` | request and boarding pass |
 | `/p/…` | a saved or shared plan |
@@ -43,6 +44,16 @@ Add these to any address:
 - `?q=high`, `?q=medium`, `?q=low` fix the picture quality. Without it the site picks a level and then adjusts the resolution to keep the movement smooth.
 - `?speed=1` shows the frames a second, quality level and resolution on this device. Browse as usual and the number stays on screen.
 - `/?film=1` hides every menu and plays the 30-second tour in a loop. It works in any shape, also 9:16. To record it, open a window of 1080 × 1920 (or 540 × 960 on a 2× screen) and record one loop.
+
+## Walking through the ship
+
+- **On the outside** every balcony, public room and closed area answers to the pointer: it lights up with its name, its status and its price. A click flies in. On a phone the first tap shows the name, the second goes in.
+- **Inside** there are no cuts. Click a door, or walk into it with W A S D, and it opens onto the next space. Public doors and lifts open by themselves. The lift has a panel with decks 4 to 10. Stairs join decks 6 to 10. The address follows the visitor, so any spot can be shared.
+- **Take me there** works out the quickest way on foot, by stairs or by lift, shows the minutes, and leads the visitor there. "Skip the walk" jumps.
+- Doors marked "Not open to visit" stay shut. Cabins that are sold on the chosen voyage stay shut too.
+- People who ask their device for less motion are taken from place to place with a fade instead of a walk.
+
+The plan of the ship as a network is one file, `src/lib/ways.ts`: every door with both of its sides, the lifts, the stairs, and the floor that can be walked on. The 3D walk, the small map, the minutes and the tests all read it. To add a room, add its doors there and the box of wall to take out in `src/engine/cut.ts`.
 
 ## Admin
 
@@ -80,7 +91,7 @@ If you change prices or cabins in `src/lib/catalog.ts` or `src/lib/ship.ts`, wri
 All models are GLB files in `public/m`, one for each place, loaded only when someone goes there. Each has a small JSON beside it with the places to stand, the floor you can walk on, the door and the light settings.
 
 - **Replace one place**: export your own `spa.glb` with the same origin (middle of the room, floor at 0, x towards the bow, metres), put it in `public/m`, and edit `spa.json`. Materials are matched by name with the list in `src/engine/mats.ts`; a material with a name that is not in the list keeps the look it was exported with.
-- **Change ours**: the models are built by Python scripts in `scripts/model`. `ship.py` is the ship, `cabins.py` the four cabins, `venues.py` the five places, `decks.py` the small rooms in the open ship. They need Blender's Python package: `pip install bpy numpy scipy numba pillow mapbox-earcut pyoidn`. Then for example `python scripts/model/cabins.py bake suite 64` and `sh scripts/pack-models.sh suite.raw.glb`. The last number is light quality: higher is cleaner and slower.
+- **Change ours**: the models are built by Python scripts in `scripts/model`. `ship.py` is the ship, `cabins.py` the four cabins, `venues.py` the five places, `ways.py` the corridors, stair halls, lift and galleries, `decks.py` the small rooms in the open ship. They need Blender's Python package: `pip install bpy numpy scipy numba pillow mapbox-earcut pyoidn`. Then for example `python scripts/model/cabins.py bake suite 64` and `sh scripts/pack-models.sh suite.raw.glb`. The last number is light quality: higher is cleaner and slower. After baking the halls, `python scripts/model/even_tint.py in.webp out.webp` takes the colour noise out of their dark corners.
 - Textures are written by `scripts/textures`.
 
 Light is baked twice for each place, once for the sky and once for the lamps. The site mixes the two, so one file covers every hour from sunrise to night.
@@ -88,6 +99,7 @@ Light is baked twice for each place, once for the sky and once for the lamps. Th
 ## Speed
 
 - Each place is its own file and loads when someone goes there. The decks load quietly after the first picture.
+- While walking, only the space the visitor stands in is drawn, plus the next one while a door is open. The rooms last visited stay in memory (two to five of them, by quality level), so going back is instant.
 - Repeated things (cabins, chairs, sun beds, guests, boats) are drawn as instances. Furniture further than a few metres away switches to a shape with about a fifth of the triangles.
 - The quality level is picked from the graphics chip. If the movement slows down, the resolution drops first, then the sea's mirror picture. A device that still struggles starts one level lower next time.
 
@@ -105,6 +117,7 @@ scripts            models, textures, seed, checks
 ## Known limits
 
 - One ship, four cabin types and five places are finished. Everything else is on the plan and marked as not open.
+- The corridors join the rooms in a slightly simplified way: a few public rooms are a metre or two larger inside than the space between the doors on the plan.
 - Cabins of one type share one interior. The view, height, side, light, noise and price are worked out for each cabin.
 - No email is sent and no money is taken.
 - Checked in Chrome only. Supabase was checked against a local Postgres, not a live project.

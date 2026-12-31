@@ -1,0 +1,42 @@
+'use client';
+import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { getWorld, useApp } from './store';
+import { Sheet } from './Hud';
+import { cabinOf, plan as SHIP, VENUES, xOf, type VenueId } from '@/lib/ship';
+import { hallDeck, isHall, LOBBIES, minutes, spaceName, WAYS, type SpaceId, type WayId } from '@/lib/ways';
+import type { View } from '@/engine/world';
+import type { Where } from '@/engine/walk';
+
+export const pathFor = (v: View) => v.k === 'cabin' ? `/cabins/${v.no}` : v.k === 'venue' ? `/on-board/${v.id}` : v.k === 'way' ? `/walk/${WAYS[v.id].slug}` : '/';
+export const spacePath = (s: SpaceId) => s.startsWith('c') ? `/cabins/${s.slice(1)}` : s in VENUES ? `/on-board/${s}` : `/walk/${WAYS[s as WayId].slug}`;
+const OPEN: { id: SpaceId; decks: number[]; box: [number, number, number, number]; name: string }[] = [
+  { id: 'restaurant', decks: [4], box: [-101, -12.5, -68.6, 12.5], name: 'Wake' }, { id: 'aft', decks: [4], box: [-68.6, -8.5, -12.6, -4.3], name: 'Long gallery' }, { id: 'atrium', decks: [4, 5, 6], box: [-12.6, -11, 7.6, 11], name: 'Atrium' }, { id: 'fore', decks: [5], box: [7.6, -2.1, 24, 2.2], name: '' }, { id: 'theatre', decks: [4, 5], box: [24, -11.6, 58, 11.6], name: 'Playhouse' }, { id: 'pool', decks: [10], box: [-34, -14, 19.6, 14], name: 'Pool deck' }, { id: 'spa', decks: [10], box: [33, -13, 70, 13], name: 'Spa' },
+];
+/** the deck the visitor is on, with a mark that moves along */
+export function ShipMap() {
+  const w = useApp(s => s.where); if (!w) return null; const d = w.deck, shift = w.at === 'hall10' ? -7.4 : 0; const cabins = d >= 6 && d <= 9; const deg = -w.heading * 180 / Math.PI + 90 - 90;
+  return <figure className="map"><svg viewBox="-106 -18 222 36" role="img" aria-label={`You are on deck ${d}, ${spaceName(w.at)}`}><path className="mp-hull" d="M-101-13Q-103 0-101 13L-96 15H62C88 14.5 104 7 112 0 104-7 88-14.5 62-15H-96Z" />{cabins && <g>{[-1, 1].map(s => <path key={s} className="mp-way" d={`M${xOf(SHIP.modules - 1) - 1.8} ${s * 5.75}H57`} />)}{LOBBIES.filter(l => d >= l.lo && d <= l.hi).map(l => <rect key={l.name} className="mp-open" x={l.x - 5.5} y={-5.1} width={11} height={10.2} />)}</g>}{d === 10 && <rect className="mp-open" x={20} y={-5.1} width={11} height={10.2} />}{OPEN.filter(o => o.decks.includes(d)).map(o => { const [a, b, c, e] = d === 6 && o.id === 'atrium' ? [-9.6, -5, 5.2, 5] : o.box; return <g key={o.id}><rect className="mp-open" data-here={o.id === w.at || undefined} x={a} y={b} width={c - a} height={e - b} rx={.8} />{o.name && c - a > 18 && <text x={(a + c) / 2} y={o.id === 'aft' ? 2.2 : 1.8}>{o.name}</text>}</g>; })}<g className="mp-you" transform={`translate(${(w.x + shift).toFixed(1)} ${w.z.toFixed(1)}) rotate(${deg.toFixed(0)})`}><circle r={4.6} /><path d="M0-3.3 2.3 2.3 0 1.2-2.3 2.3Z" /></g></svg><figcaption><span>‹ Stern</span><b>Deck {d}</b><span>Bow ›</span></figcaption></figure>; }
+
+const PLACES: VenueId[] = ['atrium', 'restaurant', 'theatre', 'pool', 'spa'];
+/** every open place with the minutes it takes from here, and someone to follow */
+export function TakeMe({ at }: { at?: string }) {
+  const w = useApp(s => s.where), mine = useApp(s => s.hold?.cabin ?? s.plan.c), guide = useApp(s => s.guide); const [all, more] = useState<Record<string, { min: number; m: number } | null>>({}); const key = w ? `${w.at}/${Math.round(w.x / 6)}/${Math.round(w.z / 6)}/${w.deck}` : ''; const ids = useMemo(() => [...(mine ? [`c${mine}` as SpaceId] : []), ...PLACES], [mine]);
+  useEffect(() => { const q = getWorld()?.walk; if (!q || !key) return; more(Object.fromEntries(ids.map(id => { const t = q.plan(id); return [id, t ? { min: minutes(t.seconds), m: t.metres } : null]; }))); }, [key, ids]); if (!w || w.at === 'lift') return null; const here = at ?? w.at;
+  return <section className="takeme"><h3>Take me there</h3><ul>{ids.filter(id => id !== here).map(id => { const t = all[id]; return <li key={id}><button type="button" aria-pressed={guide?.to === id} onClick={() => void getWorld()?.walk.guide(id)}><b>{id.startsWith('c') ? `Cabin ${id.slice(1)}` : VENUES[id as VenueId].name}</b><span>{t ? `${t.min} min, ${t.m} m on foot` : 'On this ship'}</span></button></li>; })}</ul></section>; }
+/** the doors within a few steps, as buttons: the same as clicking on them */
+export function NearDoors() { const w = useApp(s => s.where); if (!w || !w.near.length) return null; return <div className="neardoors" role="group" aria-label="Doors near you">{w.near.map(n => <button key={n.id} type="button" onClick={() => getWorld()?.walk.byId(n.id)}><b>{n.label}</b>{n.note && <small>{n.note}</small>}</button>)}</div>; }
+/** what a cabin or a public room says about walking on */
+export function WalkOn({ at }: { at: string }) { const w = useApp(s => s.where); if (!w || w.at !== at) return null; return <><h3>Walk on from here</h3><NearDoors /><ShipMap /><TakeMe at={at} /></>; }
+
+export function WalkPanel({ id }: { id: WayId }) { const w = WAYS[id]; const lamps = useApp(s => s.lamps), set = useApp(s => s.set); useEffect(() => { if (lamps === 'off') set({ lamps: 'soft' }); }, [lamps, set]); const near = useApp(s => s.where?.at === id);
+  return <Sheet title={w.name} back={isHall(id) && hallDeck(id) < 10 ? { href: `/ship/${w.deck}`, name: `Plan of deck ${w.deck}` } : { href: '/on-board', name: 'On board' }}><p className="lead">{w.line}</p>{near && <ShipMap />}<p className="hint"><span className="h-m">Click a door to go through it, or the floor to walk there. W A S D walks, dragging looks round.</span><span className="h-t">Tap a door to go through it, or the floor to walk there. Drag to look round.</span></p><TakeMe />{near && <><h3>Doors near you</h3><NearDoors /></>}<p className="shut">Doors marked “Not open to visit” lead to parts of the ship that are only on the plan.</p></Sheet>; }
+
+/** the buttons in the lift */
+export function LiftPanel() { const l = useApp(s => s.lift); const box = useRef<HTMLDivElement>(null); const on = !!l && l.to === null; useEffect(() => { if (on) box.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus({ preventScroll: true }); }, [on]); if (!l) return null; return <div className="lift" data-ride={l.to !== null || undefined} role="group" aria-label="Lift" ref={box}><p><span>Deck</span><b aria-live="polite">{l.at}</b>{l.to !== null && <i data-up={l.to > l.here.deck || undefined} aria-hidden="true" />}</p><ul>{l.stops.map(s => <li key={s.id}><button type="button" disabled={l.to !== null} aria-current={s.id === l.here.id || undefined} data-on={l.to === s.deck || undefined} onClick={() => getWorld()?.walk.press(s.id)}><b>{s.deck}</b><span>{s.id === l.here.id ? 'Open the doors' : s.to}</span></button></li>)}</ul></div>; }
+/** while being led: what comes next, how far it still is, and two ways out */
+export function GuideBar() { const g = useApp(s => s.guide); const r = useRouter(); if (!g) return null; return <div className="guide" role="status"><div><b>To {spaceName(g.to).replace(/^The /, 'the ')}, {minutes(g.trip.seconds)} min on foot</b><span>{g.text}</span></div><button type="button" className="btn is-quiet" onClick={() => r.push(spacePath(g.to), { scroll: false })}>Skip the walk</button><button type="button" className="btn is-quiet" onClick={() => getWorld()?.walk.stray()}>Stop here</button></div>; }
+/** a thumb stick for phones and tablets */
+export function Stick({ show }: { show: boolean }) { const box = useRef<HTMLDivElement>(null), nub = useRef<HTMLSpanElement>(null); const set = (x: number, y: number) => { const w = getWorld(); if (w) w.e.rig.stick = { x, y }; if (nub.current) nub.current.style.transform = `translate(${x * 26}px,${y * 26}px)`; }; useEffect(() => () => set(0, 0), []); if (!show) return null; const at = (e: React.PointerEvent) => { const b = box.current!.getBoundingClientRect(); let x = (e.clientX - b.left - b.width / 2) / 34, y = (e.clientY - b.top - b.height / 2) / 34; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } set(Math.abs(x) < .14 ? 0 : x, Math.abs(y) < .14 ? 0 : y); }; return <div className="stick" ref={box} aria-hidden="true" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); at(e); }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) at(e); }} onPointerUp={() => set(0, 0)} onPointerCancel={() => set(0, 0)}><span ref={nub} /></div>; }
+export const canLead = (no: string) => !!cabinOf(no); export type { Where };

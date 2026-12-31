@@ -152,7 +152,7 @@ def atrium():
         for i in range(16):
             a=(i+.5)*TAU/16; spot(k,8.6*math.cos(a),y-.385,8.6*math.sin(a),26)
     for i in range(16): a=(i+.5)*TAU/16; spot(k,8.6*math.cos(a),HT-.004,8.6*math.sin(a),34)
-    k.colliders=[dict(arc=[0,0,5.05,6.9,0,TAU],y=0),dict(r=[-7.0,5.0,7.6,6.4],y=0),dict(r=[-7.0,-6.4,7.6,-5.0],y=0),dict(r=[-6.6,-6.4,-5.1,6.4],y=0),dict(r=[5.0,-6.4,7.2,6.4],y=0),dict(r=[-1.6,6.2,1.3,9.2],y=0),dict(r=[-1.6,-9.2,1.9,-6.2],y=0),
+    k.colliders=[dict(arc=[0,0,5.05,6.9,0,TAU],y=0),dict(r=[-7.0,5.0,7.6,6.4],y=0),dict(r=[-7.0,-6.4,7.6,-5.0],y=0),dict(r=[-6.42,-6.4,-5.1,6.4],y=0),dict(r=[5.0,-6.4,6.42,6.4],y=0),dict(r=[6.3,-2.3,7.2,2.3],y=0),dict(r=[-1.6,6.2,1.3,9.2],y=0),dict(r=[-1.6,-9.2,1.9,-6.2],y=0),
       dict(arc=[0,0,2.95,4.1,A(-20),A(200)],y=0,y1=h1),dict(arc=[0,0,2.95,6.5,A(-46),A(-18)],y=0),dict(arc=[0,0,2.95,6.9,A(199),A(200)+.27],y=h1),dict(arc=[0,0,6.72,7.15,0,TAU],y=h1),dict(arc=[0,0,2.95,4.1,A(200),A(400)],y=h1,y1=h2),dict(arc=[0,0,2.95,6.9,A(39.5),A(40)+.27],y=h2),dict(arc=[0,0,6.72,7.15,0,TAU],y=h2)]
     k.extra['meta']=dict(start=dict(x=6.6,z=3.4,yaw=1.18,pitch=.16,fov=74),stops=[dict(id='foot',name='Foot of the stair',x=6.3,z=2.6,yaw=1.2,pitch=.2),dict(id='bar',name='Atrium bar',x=-4.9,z=.2,yaw=1.80,pitch=-.05),dict(id='piano',name='Piano',x=4.0,z=-5.1,yaw=-.16,pitch=-.17),dict(id='gallery',name='Promenade gallery',x=-.4,z=6.95,yaw=.1,pitch=-.22,y=h1),dict(id='top',name='Top landing',x=2.4,z=-6.5,yaw=3.0,pitch=-.5,y=h2)],look=[[0,3.2,0],[-6,1.4,0],[4.5,1.2,-7.8]])
     return k
