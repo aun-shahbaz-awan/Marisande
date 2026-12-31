@@ -1,0 +1,2 @@
+import { card, OG } from '@/lib/server/og'; export const size = OG; export const contentType = 'image/png'; import { voyageOf } from '@/lib/voyages'; import { FARES } from '@/lib/catalog'; export const alt = 'A Marisande voyage';
+export default async function Image({ params }: { params: Promise<{ id: string }> }) { const v = voyageOf((await params).id)!; return card({ still: v.id, title: v.name, line: v.line.length > 74 ? v.region : v.line, facts: [`${v.nights} nights`, v.season, `from $${Math.min(...Object.values(FARES[v.id])).toLocaleString('en-US')} each`] }); }

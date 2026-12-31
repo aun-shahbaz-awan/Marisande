@@ -1,0 +1,59 @@
+import * as THREE from 'three';
+
+export interface Orbit { t: [number, number, number]; r: number; az: number; el: number; fov?: number }
+export interface Limits { r: [number, number]; el: [number, number]; az?: [number, number] }
+export interface WalkRect { r: [number, number, number, number]; arc?: [number, number, number, number, number, number]; y: number; y1?: number; ax?: 'x' | 'z'; door?: boolean }
+export interface WalkStart { x: number; z: number; yaw: number; pitch?: number; fov?: number }
+const ease = (t: number) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** One camera, three ways of moving it: round the ship, on foot, or along a filmed path. */
+export class Rig {
+  cam = new THREE.PerspectiveCamera(42, 1, .5, 60000); mode: 'orbit' | 'walk' | 'path' = 'orbit';
+  o: Required<Orbit> = { t: [0, 14, 0], r: 260, az: .6, el: .16, fov: 42 }; goal: Required<Orbit> = { ...this.o, t: [...this.o.t] }; lim: Limits = { r: [60, 600], el: [.02, 1.2] };
+  private from: Required<Orbit> | null = null; private tw = 1; private dur = 2.4; drift = 0; private idle = 0; aspect = 1; shift = 0; private shiftNow = 0; lift = 0; private liftNow = 0; reduced = false;
+  // walking, in room coordinates
+  room = new THREE.Matrix4(); private roomInv = new THREE.Matrix4(); rects: WalkRect[] = []; eye = 1.62; p = new THREE.Vector3(); yaw = 0; pitch = 0; gYaw = 0; gPitch = 0; fovW = 62; private v = new THREE.Vector3(); keys = new Set<string>(); private dest: { x: number; z: number; yaw?: number; t: number; path?: [number, number][] } | null = null; private bob = 0; doorOpen = true; stick = { x: 0, y: 0 };
+  path: ((t: number, cam: THREE.PerspectiveCamera) => void) | null = null; pathT = 0;
+  fit(f: number) { // keep the subject in frame on tall screens
+    return this.aspect >= 1.25 ? f : THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(f / 2)) * Math.min(1.85, Math.pow(1.25 / this.aspect, .72)))); }
+  /** the same for a subject seen from outside, counting only the part of the screen that no panel covers */
+  private fitOut(f: number) { const a = this.aspect * (1 - 2 * Math.abs(this.shiftNow)) / Math.max(.35, 1 - this.liftNow * 1.9); return a >= 1.55 ? f : THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(f / 2)) * Math.min(2.0, Math.pow(1.55 / a, .88)))); }
+  set(o: Orbit, lim: Limits, cut = false, dur = 2.4) { const n: Required<Orbit> = { fov: 42, ...o, t: [...o.t] }; this.mode = 'orbit'; this.lim = lim; this.path = null; if (cut || this.reduced) { this.o = { ...n, t: [...n.t] }; this.goal = { ...n, t: [...n.t] }; this.from = null; this.tw = 1; return; } this.from = { ...this.o, t: [...this.o.t] }; this.goal = n; this.goal.az = this.o.az + wrap(n.az - this.o.az); this.tw = 0; this.dur = dur; }
+  enter(m: THREE.Matrix4, rects: WalkRect[], s: WalkStart, eye = 1.62) { this.mode = 'walk'; this.path = null; this.room.copy(m); this.roomInv.copy(m).invert(); this.rects = rects; this.eye = eye; this.p.set(s.x, 0, s.z); this.p.y = this.floor(s.x, s.z) ?? 0; this.yaw = this.gYaw = s.yaw; this.pitch = this.gPitch = s.pitch ?? 0; this.fovW = s.fov ?? 62; this.v.set(0, 0, 0); this.dest = null; this.keys.clear(); }
+  floor(x: number, z: number): number | null { let best: number | null = null; for (const q of this.rects) { if (q.door && !this.doorOpen) continue; if (q.arc) { const [cx, cz, r0, r1, a0, a1] = q.arc; const rr = Math.hypot(x - cx, z - cz); if (rr < r0 || rr > r1) continue; let t = Math.atan2(z - cz, x - cx); while (t < a0) t += Math.PI * 2; if (t > a1) { t -= Math.PI * 2; if (t < a0) continue; } const y = q.y1 === undefined ? q.y : q.y + (q.y1 - q.y) * (t - a0) / (a1 - a0); if (best === null || Math.abs(y - this.p.y) < Math.abs(best - this.p.y)) best = y; continue; } const [a, b, c, d] = q.r; if (x >= a && x <= c && z >= b && z <= d) { let y = q.y; if (q.y1 !== undefined) { const t = q.ax === 'x' ? (x - a) / (c - a) : (z - b) / (d - b); y = q.y + (q.y1 - q.y) * t; } if (best === null || Math.abs(y - this.p.y) < Math.abs(best - this.p.y)) best = y; } } return best; }
+  private can(x: number, z: number) { const y = this.floor(x, z); return y !== null && Math.abs(y - this.p.y) < .75 ? y : null; }
+  /** walk to a point; rough route through the centre of shared rectangles */
+  go(x: number, z: number, yaw?: number) { const path = this.route(x, z); if (path) this.dest = { x, z, yaw, t: 0, path }; }
+  private route(x: number, z: number): [number, number][] | null {
+    const R = this.rects.filter(q => q.r && (!q.door || this.doorOpen)); const inR = (q: WalkRect, px: number, pz: number) => px >= q.r[0] - .01 && px <= q.r[2] + .01 && pz >= q.r[1] - .01 && pz <= q.r[3] + .01; const S = R.map((q, i) => inR(q, this.p.x, this.p.z) ? i : -1).filter(i => i >= 0), E = new Set(R.map((q, i) => inR(q, x, z) ? i : -1).filter(i => i >= 0)); if (!S.length || !E.size) return null;
+    const prev = new Map<number, number>(); const q = [...S]; S.forEach(i => prev.set(i, -1)); let end = -1; const hAt = (r: WalkRect, px: number, pz: number) => r.y1 === undefined ? r.y : r.y + (r.y1 - r.y) * (r.ax === 'x' ? (px - r.r[0]) / (r.r[2] - r.r[0]) : (pz - r.r[1]) / (r.r[3] - r.r[1]));
+    const mid = (a: WalkRect, b: WalkRect): [number, number] | null => { const x0 = Math.max(a.r[0], b.r[0]), x1 = Math.min(a.r[2], b.r[2]), z0 = Math.max(a.r[1], b.r[1]), z1 = Math.min(a.r[3], b.r[3]); if (x1 - x0 < -.001 || z1 - z0 < -.001) return null; const m: [number, number] = [(x0 + x1) / 2, (z0 + z1) / 2]; return Math.abs(hAt(a, ...m) - hAt(b, ...m)) < .6 ? m : null; };
+    while (q.length) { const i = q.shift()!; if (E.has(i)) { end = i; break; } R.forEach((b, j) => { if (!prev.has(j) && mid(R[i], b)) { prev.set(j, i); q.push(j); } }); } if (end < 0) return null; const ids: number[] = []; for (let i = end; i >= 0; i = prev.get(i)!) ids.unshift(i); const pts: [number, number][] = []; for (let i = 1; i < ids.length; i++) pts.push(mid(R[ids[i - 1]], R[ids[i]])!); pts.push([x, z]); return pts; }
+  drag(dx: number, dy: number) { this.idle = 0; if (this.mode === 'walk') { const k = this.fovW / 62 * .0042; this.gYaw += dx * k; this.gPitch = THREE.MathUtils.clamp(this.gPitch + dy * k, -1.15, 1.15); if (this.dest?.yaw !== undefined) this.dest.yaw = undefined; } else if (this.mode === 'orbit') { this.settle(); this.goal.az -= dx * .0042; this.goal.el = THREE.MathUtils.clamp(this.goal.el + dy * .0036, ...this.lim.el); if (this.lim.az) this.goal.az = THREE.MathUtils.clamp(this.goal.az, ...this.lim.az); } }
+  zoom(f: number) { this.idle = 0; if (this.mode === 'orbit') { this.settle(); this.goal.r = THREE.MathUtils.clamp(this.goal.r * f, ...this.lim.r); } else this.fovW = THREE.MathUtils.clamp(this.fovW * (f > 1 ? 1.05 : .95), 34, 74); }
+  pan(dx: number, dy: number) { if (this.mode !== 'orbit') return; this.settle(); const k = this.goal.r * .0011; this.goal.t[0] = THREE.MathUtils.clamp(this.goal.t[0] - Math.cos(this.goal.az) * dx * k, -95, 95); this.goal.t[1] = THREE.MathUtils.clamp(this.goal.t[1] + dy * k, 2, 130); }
+  private settle() { if (this.from) { this.from = null; this.tw = 1; this.goal = { ...this.o, t: [...this.o.t] }; } }
+  get moving() { return this.tw < 1 || !!this.dest || this.v.lengthSq() > .001 || Math.abs(this.gYaw - this.yaw) > .001 || Math.abs(this.goal.az - this.o.az) > .0006 || Math.abs(this.goal.r - this.o.r) > .05; }
+  update(dt: number, time: number) {
+    const c = this.cam; this.shiftNow += (this.shift - this.shiftNow) * (1 - Math.exp(-dt * 4)); this.liftNow += (this.lift - this.liftNow) * (1 - Math.exp(-dt * 4));
+    if (this.mode === 'path' && this.path) { this.path(this.pathT, c); c.aspect = this.aspect; this.view(0, 0); return; }
+    if (this.mode === 'orbit') {
+      const o = this.o, g = this.goal; this.idle += dt;
+      if (this.from) { this.tw = Math.min(1, this.tw + dt / this.dur); const e = ease(this.tw), f = this.from; for (let i = 0; i < 3; i++) o.t[i] = f.t[i] + (g.t[i] - f.t[i]) * e; o.r = Math.exp(Math.log(f.r) + (Math.log(g.r) - Math.log(f.r)) * e); o.az = f.az + (g.az - f.az) * e; o.el = f.el + (g.el - f.el) * e; o.fov = f.fov + (g.fov - f.fov) * e; if (this.tw >= 1) this.from = null; }
+      else { const k = 1 - Math.exp(-dt * 6); if (this.drift && this.idle > 1.5 && !this.reduced) { g.az += this.drift * dt * Math.min(1, (this.idle - 1.5) / 3); if (this.lim.az && (g.az > this.lim.az[1] || g.az < this.lim.az[0])) this.drift *= -1; } for (let i = 0; i < 3; i++) o.t[i] += (g.t[i] - o.t[i]) * k; o.r += (g.r - o.r) * k; o.az += (g.az - o.az) * k; o.el += (g.el - o.el) * k; o.fov += (g.fov - o.fov) * k; }
+      const ce = Math.cos(o.el); c.position.set(o.t[0] + Math.sin(o.az) * ce * o.r, o.t[1] + Math.sin(o.el) * o.r, o.t[2] + Math.cos(o.az) * ce * o.r); c.position.y = Math.max(c.position.y, 2.4); c.lookAt(o.t[0], o.t[1], o.t[2]); c.fov = this.fitOut(o.fov); c.near = THREE.MathUtils.clamp(o.r * .012, .3, 4);
+    } else {
+      const K = this.keys; let f = (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0) - this.stick.y, r = (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0) + this.stick.x; const turn = (K.has('arrowleft') ? 1 : 0) - (K.has('arrowright') ? 1 : 0); this.gYaw += turn * dt * 1.7;
+      if (f || r) this.dest = null; const sp = K.has('shift') ? 3.4 : 1.9; const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw); let wx = (fx * f - fz * r) * sp, wz = (fz * f + fx * r) * sp; const L = Math.hypot(wx, wz); if (L > sp) { wx *= sp / L; wz *= sp / L; }
+      if (this.dest) { const D = this.dest, q = D.path![0]; const dx = q[0] - this.p.x, dz = q[1] - this.p.z, d = Math.hypot(dx, dz); D.t += dt; if (d < .12 || D.t > 14) { D.path!.shift(); if (!D.path!.length || D.t > 14) { if (D.yaw !== undefined) this.gYaw = this.yaw + wrap(D.yaw - this.yaw); this.dest = null; } } else { const s = Math.min(2.3, D.path!.length > 1 ? 2.3 : Math.max(.35, d * 2.2)); wx = dx / d * s; wz = dz / d * s; if (d > .8 && D.yaw !== undefined) this.gYaw = this.yaw + wrap(Math.atan2(-dx, -dz) - this.yaw) * Math.min(1, dt * 60 * .3); } }
+      const k = 1 - Math.exp(-dt * 8); this.v.x += (wx - this.v.x) * k; this.v.z += (wz - this.v.z) * k; const nx = this.p.x + this.v.x * dt, nz = this.p.z + this.v.z * dt; let y = this.can(nx, nz); if (y !== null) { this.p.x = nx; this.p.z = nz; } else if ((y = this.can(nx, this.p.z)) !== null) { this.p.x = nx; this.v.z = 0; } else if ((y = this.can(this.p.x, nz)) !== null) { this.p.z = nz; this.v.x = 0; } else { this.v.set(0, 0, 0); y = this.p.y; }
+      this.p.y += (y! - this.p.y) * (1 - Math.exp(-dt * 12)); const kk = 1 - Math.exp(-dt * 14); this.yaw += (this.gYaw - this.yaw) * kk; this.pitch += (this.gPitch - this.pitch) * kk; const spd = Math.hypot(this.v.x, this.v.z); this.bob += spd * dt * 1.7; const by = this.reduced ? 0 : Math.sin(this.bob * Math.PI) * .016 * Math.min(1, spd / 1.5);
+      const e = new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'); c.quaternion.setFromEuler(e); c.position.set(this.p.x, this.p.y + this.eye + by, this.p.z); c.position.applyMatrix4(this.room); const q = new THREE.Quaternion().setFromRotationMatrix(this.room); c.quaternion.premultiply(q); c.fov = this.fit(this.fovW); c.near = .06;
+      if (!this.reduced) { const s = Math.sin(time * .42) * .0022 + Math.sin(time * .27 + 1) * .0014; c.rotateZ(s); }
+    }
+    c.aspect = this.aspect; this.view(this.shiftNow, this.liftNow);
+  }
+  /** slide the picture sideways or up so panels never cover the subject */
+  private view(x: number, y: number) { const c = this.cam; c.far = 60000; c.clearViewOffset(); if (Math.abs(x) > .001 || Math.abs(y) > .001) c.setViewOffset(1000 * this.aspect, 1000, x * 1000 * this.aspect, y * 1000, 1000 * this.aspect, 1000); c.updateProjectionMatrix(); c.updateMatrixWorld(); }
+}

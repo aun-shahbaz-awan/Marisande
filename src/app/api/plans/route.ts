@@ -1,0 +1,4 @@
+import { randomBytes } from 'node:crypto'; import { canSave, store } from '@/lib/server/store'; import { body, fail, json, limited, sameSite } from '@/lib/server/http'; import { cleanPlan, packPlan } from '@/lib/plan';
+const A = '23456789abcdefghjkmnpqrstuvwxyz';
+export async function POST(req: Request) { if (!sameSite(req)) return fail('Not allowed.', 403); if (limited(req, 'plan', 30, 600)) return fail('Too many saves in a short time. Wait a few minutes.', 429); const b = await body(req); if (!b) return fail('That plan could not be read.'); const p = cleanPlan(b.plan); if (!p.v) return fail('Choose a voyage before you save.');
+  if (canSave()) try { const code = [...randomBytes(9)].map(q => A[q % A.length]).join(''); await store().savePlan(code, p); return json({ code }); } catch (e) { console.error(e); } return json({ code: packPlan(p) }); }

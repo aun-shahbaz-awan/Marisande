@@ -1,0 +1,4 @@
+import type { Metadata } from 'next'; import { notFound } from 'next/navigation'; import { Shared } from '@/components/life-panels'; import { loadPlan } from '@/lib/server/plans'; import { voyageOf } from '@/lib/voyages';
+type P = { params: Promise<{ code: string }> }; export const dynamic = 'force-dynamic';
+export async function generateMetadata({ params }: P): Promise<Metadata> { const p = await loadPlan(decodeURIComponent((await params).code)); const v = voyageOf(p?.v ?? null); return p && v ? { title: `Our plan: ${v.name}${p.c ? `, cabin ${p.c}` : ''}`, description: `${v.nights} nights on MS Sabine. Open it to see the cabin, the view and every day of the plan.`, robots: { index: false } } : { title: 'Plan not found' }; }
+export default async function Page({ params }: P) { const { code } = await params; const p = await loadPlan(decodeURIComponent(code)); if (!p) notFound(); return <Shared plan={p} code={code} />; }

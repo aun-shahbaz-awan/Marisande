@@ -1,0 +1,2 @@
+import { card, OG } from '@/lib/server/og'; export const size = OG; export const contentType = 'image/png'; import { VENUES, type VenueId } from '@/lib/ship'; export const alt = 'A place on board MS Sabine';
+export default async function Image({ params }: { params: Promise<{ venue: string }> }) { const id = (await params).venue as VenueId; const v = VENUES[id]; if (!v) return new Response('Not found', { status: 404 }); return card({ still: id, title: v.name, line: v.line.split('. ')[0].slice(0, 80), facts: [`Deck ${v.deck}`] }); }

@@ -1,0 +1,4 @@
+import type { Metadata } from 'next'; import { notFound } from 'next/navigation'; import { Decks } from '@/components/ship-panels'; import { CABINS, deckOf } from '@/lib/ship';
+type P = { params: Promise<{ deck: string }> }; const D = ['4', '5', '6', '7', '8', '9', '10', '11']; export const dynamicParams = false; export const generateStaticParams = () => D.map(deck => ({ deck }));
+export async function generateMetadata({ params }: P): Promise<Metadata> { const n = Number((await params).deck); const k = CABINS.filter(c => c.deck === n).length; return { title: `Deck ${n}, ${deckOf(n)?.name}`, description: k ? `${k} cabins on deck ${n}, with their distance to the lifts and to anything that makes noise.` : `What is on deck ${n} of MS Sabine.` }; }
+export default async function Page({ params }: P) { const { deck } = await params; if (!D.includes(deck)) notFound(); return <Decks deck={Number(deck)} />; }

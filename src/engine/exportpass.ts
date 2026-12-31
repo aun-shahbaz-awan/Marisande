@@ -1,0 +1,4 @@
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+/** the pass as a real 3D file: standard materials only, at the size of a real card (20 cm) */
+export async function exportPass(src: THREE.Object3D): Promise<Blob> { const g = new THREE.Group(); g.name = 'Marisande boarding pass'; src.children.forEach(o => { const m = o as THREE.Mesh; const a = m.material as THREE.MeshPhysicalMaterial; const n = new THREE.Mesh(m.geometry, new THREE.MeshStandardMaterial({ map: a.map ?? null, color: a.map ? '#ffffff' : a.color, roughness: a.roughness, metalness: a.metalness })); n.position.copy(m.position); n.quaternion.copy(m.quaternion); g.add(n); }); g.scale.setScalar(.2); const r = await new GLTFExporter().parseAsync(g, { binary: true }); return new Blob([r as ArrayBuffer], { type: 'model/gltf-binary' }); }

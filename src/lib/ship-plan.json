@@ -1,0 +1,25 @@
+{
+  "module": 3.7, "xFwd": 57, "modules": 36, "beam": 30,
+  "cabin": { "corridorIn": 5.1, "corridorOut": 6.4, "seaWall": 12.4, "balconyWall": 13.2, "rail": 15.0, "clear": 2.35 },
+  "decks": [
+    { "n": 3, "y": 1.4, "h": 2.8, "name": "Slipway" },
+    { "n": 4, "y": 4.2, "h": 3.4, "name": "Harbour" },
+    { "n": 5, "y": 7.6, "h": 3.6, "name": "Promenade" },
+    { "n": 6, "y": 11.2, "h": 2.9, "name": "Shore" },
+    { "n": 7, "y": 14.1, "h": 2.9, "name": "Shoal" },
+    { "n": 8, "y": 17.0, "h": 2.9, "name": "Strait" },
+    { "n": 9, "y": 19.9, "h": 2.9, "name": "Horizon" },
+    { "n": 10, "y": 22.8, "h": 3.6, "name": "Lido" },
+    { "n": 11, "y": 26.4, "h": 3.2, "name": "Lookout" }
+  ],
+  "lobbies": [ { "name": "Forward", "m0": 5, "m1": 7 }, { "name": "Atrium", "m0": 14, "m1": 17 }, { "name": "Aft", "m0": 26, "m1": 28 } ],
+  "venues": {
+    "atrium": { "deck": 4, "x": [-12.6, 7.6], "z": 11 },
+    "restaurant": { "deck": 4, "x": [-100, -68], "z": 12.6 },
+    "theatre": { "deck": 4, "x": [24, 58], "z": 12 },
+    "pool": { "deck": 10, "x": [-34, 18], "z": 15 },
+    "spa": { "deck": 10, "x": [34, 65], "z": 13.5 }
+  },
+  "boats": { "x": [50, 36.5, 23, 9.5, -4, -17.5, -31, -44.5], "z": 13.7, "y": 11.35, "len": 9.6 },
+  "voidLido": { "x": [-29, 13], "z": 8.6 }
+}
